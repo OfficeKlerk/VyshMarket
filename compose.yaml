@@ -1,0 +1,103 @@
+services:
+  rabbitmq:
+    image: rabbitmq:4-management
+    hostname: rabbitmq
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    ports:
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: vyshmarket
+      RABBITMQ_DEFAULT_PASS: vyshmarket-dev
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  orders-db:
+    image: postgres:16-alpine
+    ports:
+      - "127.0.0.1:55432:5432"
+    environment:
+      POSTGRES_DB: vyshmarket_orders
+      POSTGRES_USER: vyshmarket_orders
+      POSTGRES_PASSWORD: vyshmarket-orders-dev
+    volumes:
+      - orders-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "vyshmarket_orders", "-d", "vyshmarket_orders"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+
+  payments-db:
+    image: postgres:16-alpine
+    ports:
+      - "127.0.0.1:55433:5432"
+    environment:
+      POSTGRES_DB: vyshmarket_payments
+      POSTGRES_USER: vyshmarket_payments
+      POSTGRES_PASSWORD: vyshmarket-payments-dev
+    volumes:
+      - payments-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "vyshmarket_payments", "-d", "vyshmarket_payments"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  orders:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        SERVICE: Orders
+    command: ["VyshMarket.Orders.dll"]
+    environment:
+      ConnectionStrings__Orders: Host=orders-db;Port=5432;Database=vyshmarket_orders;Username=vyshmarket_orders;Password=vyshmarket-orders-dev
+      ConnectionStrings__RabbitMq: amqp://vyshmarket:vyshmarket-dev@rabbitmq:5672/
+    depends_on:
+      orders-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  payments:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        SERVICE: Payments
+    command: ["VyshMarket.Payments.dll"]
+    environment:
+      ConnectionStrings__Payments: Host=payments-db;Port=5432;Database=vyshmarket_payments;Username=vyshmarket_payments;Password=vyshmarket-payments-dev
+      ConnectionStrings__RabbitMq: amqp://vyshmarket:vyshmarket-dev@rabbitmq:5672/
+    depends_on:
+      payments-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  gateway:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        SERVICE: Gateway
+    command: ["VyshMarket.Gateway.dll"]
+    ports:
+      - "127.0.0.1:5186:8080"
+    environment:
+      Services__Orders: http://orders:8080/
+      Services__Payments: http://payments:8080/
+    depends_on:
+      - orders
+      - payments
+
+volumes:
+  rabbitmq-data:
+  payments-data:
+  orders-data:

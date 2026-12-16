@@ -1,0 +1,44 @@
+{
+  "info": {
+    "name": "VyshMarket",
+    "description": "Run requests in order. Create account generates a new userId; Create order stores orderId. Repeat Get order status until it is no longer New.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://127.0.0.1:5186" },
+    { "key": "userId", "value": "" },
+    { "key": "orderId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Create account",
+      "event": [
+        { "listen": "prerequest", "script": { "exec": ["pm.collectionVariables.set('userId', pm.variables.replaceIn('{{$guid}}'));"], "type": "text/javascript" } }
+      ],
+      "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"userId\":\"{{userId}}\"}" }, "url": "{{baseUrl}}/accounts" }
+    },
+    {
+      "name": "Deposit 100",
+      "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"amount\":100}" }, "url": "{{baseUrl}}/accounts/{{userId}}/deposit" }
+    },
+    {
+      "name": "Get account",
+      "request": { "method": "GET", "url": "{{baseUrl}}/accounts/{{userId}}" }
+    },
+    {
+      "name": "Create order for 80",
+      "event": [
+        { "listen": "test", "script": { "exec": ["pm.test('Order created', () => pm.response.to.have.status(201));", "if (pm.response.code === 201) pm.collectionVariables.set('orderId', pm.response.json().orderId);"], "type": "text/javascript" } }
+      ],
+      "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"userId\":\"{{userId}}\",\"amount\":80,\"description\":\"Demo order\"}" }, "url": "{{baseUrl}}/orders" }
+    },
+    {
+      "name": "List orders",
+      "request": { "method": "GET", "url": "{{baseUrl}}/orders?userId={{userId}}" }
+    },
+    {
+      "name": "Get order status",
+      "request": { "method": "GET", "url": "{{baseUrl}}/orders/{{orderId}}?userId={{userId}}" }
+    }
+  ]
+}
